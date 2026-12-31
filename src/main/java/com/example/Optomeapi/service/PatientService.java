@@ -16,7 +16,7 @@ import com.example.Optomeapi.dto.response.SymptomReportResponse;
 import com.example.Optomeapi.dto.response.SymptomResponse;
 import com.example.Optomeapi.entity.Appointment;
 import com.example.Optomeapi.entity.Disease;
-import com.example.Optomeapi.entity.Medication;
+import com.example.Optomeapi.entity.Doctor;
 import com.example.Optomeapi.entity.Patient;
 import com.example.Optomeapi.entity.Prescription;
 import com.example.Optomeapi.entity.Sign;
@@ -25,6 +25,7 @@ import com.example.Optomeapi.entity.SymptomReport;
 import com.example.Optomeapi.enums.AppointmentStatus;
 import com.example.Optomeapi.repository.AppointmentRepository;
 import com.example.Optomeapi.repository.DiseaseRepository;
+import com.example.Optomeapi.repository.DoctorRepository;
 import com.example.Optomeapi.repository.PatientRepository;
 import com.example.Optomeapi.repository.PrescriptionRepository;
 import com.example.Optomeapi.repository.SignRepository;
@@ -33,6 +34,9 @@ import com.example.Optomeapi.repository.SymptomRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -49,6 +53,7 @@ public class PatientService {
     private final SymptomRepository symptomRepository;
     private final SignRepository signRepository;
     private final SymptomReportRepository symptomReportRepository;
+    private final DoctorRepository doctorRepository;
 
     public PatientService(
             PatientRepository patientRepository,
@@ -57,7 +62,8 @@ public class PatientService {
             DiseaseRepository diseaseRepository,
             SymptomRepository symptomRepository,
             SignRepository signRepository,
-            SymptomReportRepository symptomReportRepository) {
+            SymptomReportRepository symptomReportRepository,
+            DoctorRepository doctorRepository) {
         this.patientRepository = patientRepository;
         this.appointmentRepository = appointmentRepository;
         this.prescriptionRepository = prescriptionRepository;
@@ -65,6 +71,7 @@ public class PatientService {
         this.symptomRepository = symptomRepository;
         this.signRepository = signRepository;
         this.symptomReportRepository = symptomReportRepository;
+        this.doctorRepository = doctorRepository;
     }
 
     // ---- CRUD ----
@@ -138,14 +145,18 @@ public class PatientService {
     public AppointmentResponse bookAppointment(Long patientId, BookAppointmentRequest request) {
         Patient patient = findPatient(patientId);
 
+        // Resolve the Doctor relation from the request's doctorId.
+        Doctor doctor = doctorRepository.findById(request.getDoctorId())
+                .orElseThrow(() -> new RuntimeException("Doctor not found: " + request.getDoctorId()));
+
         Appointment appt = new Appointment();
         appt.setPatient(patient);
-        // NOTE: Appointment entity has no doctorId/doctorName — see notes below.
-        appt.setDate(request.getDate()); // date is String on the entity
-        appt.setTime(request.getTime()); // time is String on the entity
+        appt.setDoctor(doctor);
+        appt.setDate(LocalDate.parse(request.getDate()));
+        appt.setTime(LocalTime.parse(request.getTime()));
         appt.setReason(request.getReason());
         appt.setNotes(request.getNotes());
-        appt.setStatus(AppointmentStatus.SCHEDULED); // enum on the entity
+        appt.setStatus(AppointmentStatus.SCHEDULED);
 
         return mapAppointment(appointmentRepository.save(appt));
     }
@@ -216,7 +227,7 @@ public class PatientService {
         resp.setRecommendation(top.isEmpty()
                 ? "No matching disease found. Please consult a doctor."
                 : "Based on your symptoms/signs, the listed conditions are most likely. Please consult a doctor for confirmation.");
-        resp.setSeverity(top.isEmpty() ? "UNKNOWN" : top.get(0).getSeverity().name());
+        resp.setSeverity(top.isEmpty() ? "UNKNOWN" : top.get(0).getSeverity());
         return resp;
     }
 
@@ -259,12 +270,17 @@ public class PatientService {
 
         SymptomReport report = new SymptomReport();
         report.setPatient(patient);
-        // NOTE: SymptomReport.symptoms is List<String> on the entity (see notes).
         report.setSymptoms(request.getSymptomIds() == null
                 ? new ArrayList<>()
-                : symptomRepository.findAllById(request.getSymptomIds()).stream()
-                        .map(Symptom::getName)
-                        .collect(Collectors.toList()));
+                : symptomRepository.findAllById(request.getSymptomIds()));
+        report.setSigns(request.getSignIds() == null
+                ? new ArrayList<>()
+                : signRepository.findAllById(request.getSignIds()));
+        report.setOnsetDate(request.getOnsetDate() == null
+                ? null
+                : LocalDate.parse(request.getOnsetDate()));
+        report.setDescription(request.getDescription());
+        report.setStatus("SUBMITTED");
 
         return mapSymptomReport(symptomReportRepository.save(report));
     }
@@ -275,9 +291,19 @@ public class PatientService {
                 .orElseThrow(() -> new RuntimeException("Symptom report not found: " + reportId));
 
         if (request.getSymptomIds() != null) {
-            report.setSymptoms(symptomRepository.findAllById(request.getSymptomIds()).stream()
-                    .map(Symptom::getName)
-                    .collect(Collectors.toList()));
+            report.setSymptoms(symptomRepository.findAllById(request.getSymptomIds()));
+        }
+        if (request.getSignIds() != null) {
+            report.setSigns(signRepository.findAllById(request.getSignIds()));
+        }
+        if (request.getOnsetDate() != null) {
+            report.setOnsetDate(LocalDate.parse(request.getOnsetDate()));
+        }
+        if (request.getDescription() != null) {
+            report.setDescription(request.getDescription());
+        }
+        if (request.getStatus() != null) {
+            report.setStatus(request.getStatus());
         }
         return mapSymptomReport(symptomReportRepository.save(report));
     }
@@ -325,21 +351,27 @@ public class PatientService {
             r.setPatientId(a.getPatient().getId());
             r.setPatientName(a.getPatient().getFirstName() + " " + a.getPatient().getLastName());
         }
-        // NOTE: Appointment entity has no doctorId/doctorName — removed those calls.
-        r.setDate(a.getDate()); // String
-        r.setTime(a.getTime()); // String
+        if (a.getDoctor() != null) {
+            r.setDoctorId(a.getDoctor().getId());
+            r.setDoctorName(doctorDisplayName(a.getDoctor()));
+        }
+        r.setDate(a.getDate() == null ? null : a.getDate().toString());
+        r.setTime(a.getTime() == null ? null : a.getTime().toString());
         r.setStatus(a.getStatus() == null ? null : a.getStatus().name());
         r.setReason(a.getReason());
         r.setNotes(a.getNotes());
-        r.setCreatedAt(a.getCreatedAt());
+        r.setCreatedAt(a.getCreatedAt() == null ? null : a.getCreatedAt().toString());
         return r;
     }
 
     private PrescriptionResponse mapPrescription(Prescription p) {
         PrescriptionResponse r = new PrescriptionResponse();
         r.setId(p.getId());
-        // NOTE: Prescription entity has no doctorId/doctorName — removed those calls.
-        r.setDate(p.getDate()); // String
+        if (p.getDoctor() != null) {
+            r.setDoctorId(p.getDoctor().getId());
+            r.setDoctorName(doctorDisplayName(p.getDoctor()));
+        }
+        r.setDate(p.getDate() == null ? null : p.getDate().toString());
         r.setMedications(p.getMedications() == null
                 ? Collections.emptyList()
                 : p.getMedications().stream().map(m -> {
@@ -379,17 +411,45 @@ public class PatientService {
         SymptomReportResponse r = new SymptomReportResponse();
         r.setId(report.getId());
         r.setPatientId(report.getPatient() == null ? null : report.getPatient().getId());
-        // SymptomReport.symptoms is List<String> on the entity.
         r.setSymptoms(report.getSymptoms() == null
                 ? Collections.emptyList()
-                : report.getSymptoms());
-        // Entity has no signs / onsetDate / description — DTO keeps them empty/null.
-        r.setSigns(Collections.emptyList());
-        r.setOnsetDate(null);
-        r.setDescription(null);
+                : report.getSymptoms().stream().map(this::mapSymptom).collect(Collectors.toList()));
+        r.setSigns(report.getSigns() == null
+                ? Collections.emptyList()
+                : report.getSigns().stream().map(this::mapSign).collect(Collectors.toList()));
+        r.setOnsetDate(report.getOnsetDate() == null ? null : report.getOnsetDate().toString());
+        r.setDescription(report.getDescription());
         r.setStatus(report.getStatus());
-        r.setCreatedAt(report.getCreatedAt());
-        r.setUpdatedAt(report.getUpdatedAt());
+        r.setCreatedAt(report.getCreatedAt() == null ? null : report.getCreatedAt().toString());
+        r.setUpdatedAt(report.getUpdatedAt() == null ? null : report.getUpdatedAt().toString());
         return r;
+    }
+
+    private SymptomResponse mapSymptom(Symptom s) {
+        SymptomResponse r = new SymptomResponse();
+        r.setId(s.getId());
+        r.setName(s.getName());
+        r.setDescription(s.getDescription());
+        r.setType(s.getType());
+        r.setCommonCauses(s.getCommonCauses());
+        return r;
+    }
+
+    private SignResponse mapSign(Sign s) {
+        SignResponse r = new SignResponse();
+        r.setId(s.getId());
+        r.setName(s.getName());
+        r.setDescription(s.getDescription());
+        r.setCategory(s.getCategory());
+        r.setSeverityIndicator(s.getSeverityIndicator());
+        return r;
+    }
+
+    /**
+     * Doctor display name. Adjust if your Doctor entity uses firstName/lastName
+     * instead of a single name field.
+     */
+    private String doctorDisplayName(Doctor d) {
+        return d.getName();
     }
 }

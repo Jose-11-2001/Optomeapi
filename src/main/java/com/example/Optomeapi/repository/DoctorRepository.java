@@ -10,10 +10,14 @@ import java.util.Optional;
 
 @Repository
 public interface DoctorRepository extends JpaRepository<Doctor, Long> {
+
     Optional<Doctor> findByUserId(Long userId);
+
     Optional<Doctor> findByLicenseNumber(String licenseNumber);
+
     List<Doctor> findBySpecialty(String specialty);
+
     List<Doctor> findByIsActive(boolean isActive);
+
     Optional<Doctor> findByIdAndIsActive(Long id, boolean isActive);
 }
-
