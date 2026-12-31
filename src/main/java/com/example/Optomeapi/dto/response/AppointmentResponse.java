@@ -9,10 +9,10 @@ public class AppointmentResponse {
     private String patientName;
     private Long doctorId;
     private String doctorName;
-    private String date;
-    private String time;
-    private String status;
+    private java.time.LocalDate date;
+    private java.time.LocalTime time;
+    private com.example.Optomeapi.enums.AppointmentStatus status;
     private String reason;
     private String notes;
-    private String createdAt;
+    private java.time.LocalDateTime createdAt;
 }

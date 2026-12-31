@@ -8,7 +8,6 @@ import com.example.Optomeapi.dto.request.UpdateSymptomReportRequest;
 import com.example.Optomeapi.dto.response.AppointmentResponse;
 import com.example.Optomeapi.dto.response.DiseaseResponse;
 import com.example.Optomeapi.dto.response.DiagnosisResponse;
-import com.example.Optomeapi.dto.response.MedicationDto;
 import com.example.Optomeapi.dto.response.PatientResponse;
 import com.example.Optomeapi.dto.response.PrescriptionResponse;
 import com.example.Optomeapi.dto.response.SignResponse;
@@ -23,6 +22,7 @@ import com.example.Optomeapi.entity.Sign;
 import com.example.Optomeapi.entity.Symptom;
 import com.example.Optomeapi.entity.SymptomReport;
 import com.example.Optomeapi.enums.AppointmentStatus;
+import com.example.Optomeapi.enums.Severity;
 import com.example.Optomeapi.repository.AppointmentRepository;
 import com.example.Optomeapi.repository.DiseaseRepository;
 import com.example.Optomeapi.repository.DoctorRepository;
@@ -35,7 +35,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -145,13 +144,13 @@ public class PatientService {
     public AppointmentResponse bookAppointment(Long patientId, BookAppointmentRequest request) {
         Patient patient = findPatient(patientId);
 
-        // Resolve the Doctor relation from the request's doctorId.
         Doctor doctor = doctorRepository.findById(request.getDoctorId())
                 .orElseThrow(() -> new RuntimeException("Doctor not found: " + request.getDoctorId()));
 
         Appointment appt = new Appointment();
         appt.setPatient(patient);
         appt.setDoctor(doctor);
+        // BookAppointmentRequest.date/time are String (HH:mm:ss / YYYY-MM-DD)
         appt.setDate(LocalDate.parse(request.getDate()));
         appt.setTime(LocalTime.parse(request.getTime()));
         appt.setReason(request.getReason());
@@ -227,7 +226,9 @@ public class PatientService {
         resp.setRecommendation(top.isEmpty()
                 ? "No matching disease found. Please consult a doctor."
                 : "Based on your symptoms/signs, the listed conditions are most likely. Please consult a doctor for confirmation.");
-        resp.setSeverity(top.isEmpty() ? "UNKNOWN" : top.get(0).getSeverity());
+        // DiseaseResponse.severity is Severity (enum) — set the enum directly, not
+        // "UNKNOWN"
+        resp.setSeverity(top.isEmpty() ? null : top.get(0).getSeverity());
         return resp;
     }
 
@@ -276,9 +277,8 @@ public class PatientService {
         report.setSigns(request.getSignIds() == null
                 ? new ArrayList<>()
                 : signRepository.findAllById(request.getSignIds()));
-        report.setOnsetDate(request.getOnsetDate() == null
-                ? null
-                : LocalDate.parse(request.getOnsetDate()));
+        // CreateSymptomReportRequest.onsetDate is LocalDate now — pass directly
+        report.setOnsetDate(request.getOnsetDate());
         report.setDescription(request.getDescription());
         report.setStatus("SUBMITTED");
 
@@ -296,8 +296,9 @@ public class PatientService {
         if (request.getSignIds() != null) {
             report.setSigns(signRepository.findAllById(request.getSignIds()));
         }
+        // UpdateSymptomReportRequest.onsetDate is LocalDate now — pass directly
         if (request.getOnsetDate() != null) {
-            report.setOnsetDate(LocalDate.parse(request.getOnsetDate()));
+            report.setOnsetDate(request.getOnsetDate());
         }
         if (request.getDescription() != null) {
             report.setDescription(request.getDescription());
@@ -355,12 +356,14 @@ public class PatientService {
             r.setDoctorId(a.getDoctor().getId());
             r.setDoctorName(doctorDisplayName(a.getDoctor()));
         }
-        r.setDate(a.getDate() == null ? null : a.getDate().toString());
-        r.setTime(a.getTime() == null ? null : a.getTime().toString());
-        r.setStatus(a.getStatus() == null ? null : a.getStatus().name());
+        // AppointmentResponse.date/time/status/createdAt are Java types now — assign
+        // directly
+        r.setDate(a.getDate());
+        r.setTime(a.getTime());
+        r.setStatus(a.getStatus());
         r.setReason(a.getReason());
         r.setNotes(a.getNotes());
-        r.setCreatedAt(a.getCreatedAt() == null ? null : a.getCreatedAt().toString());
+        r.setCreatedAt(a.getCreatedAt());
         return r;
     }
 
@@ -371,19 +374,12 @@ public class PatientService {
             r.setDoctorId(p.getDoctor().getId());
             r.setDoctorName(doctorDisplayName(p.getDoctor()));
         }
-        r.setDate(p.getDate() == null ? null : p.getDate().toString());
+        // PrescriptionResponse.date is LocalDate, medications is List<Medication> —
+        // pass directly
+        r.setDate(p.getDate());
         r.setMedications(p.getMedications() == null
                 ? Collections.emptyList()
-                : p.getMedications().stream().map(m -> {
-                    MedicationDto dto = new MedicationDto();
-                    dto.setId(m.getId());
-                    dto.setName(m.getName());
-                    dto.setDosage(m.getDosage());
-                    dto.setFrequency(m.getFrequency());
-                    dto.setDuration(m.getDuration());
-                    dto.setInstructions(m.getInstructions());
-                    return dto;
-                }).collect(Collectors.toList()));
+                : p.getMedications());
         r.setDiagnosis(p.getDiagnosis());
         r.setNotes(p.getNotes());
         r.setActive(p.isActive());
@@ -401,7 +397,8 @@ public class PatientService {
         r.setSigns(d.getSigns() == null
                 ? Collections.emptyList()
                 : d.getSigns().stream().map(Sign::getName).collect(Collectors.toList()));
-        r.setSeverity(d.getSeverity() == null ? null : d.getSeverity().name());
+        // DiseaseResponse.severity is Severity now — assign directly
+        r.setSeverity(d.getSeverity());
         r.setTreatment(d.getTreatment());
         r.setRiskFactors(d.getRiskFactors());
         return r;
@@ -417,11 +414,13 @@ public class PatientService {
         r.setSigns(report.getSigns() == null
                 ? Collections.emptyList()
                 : report.getSigns().stream().map(this::mapSign).collect(Collectors.toList()));
-        r.setOnsetDate(report.getOnsetDate() == null ? null : report.getOnsetDate().toString());
+        // SymptomReportResponse.onsetDate/createdAt/updatedAt are Java types now —
+        // assign directly
+        r.setOnsetDate(report.getOnsetDate());
         r.setDescription(report.getDescription());
         r.setStatus(report.getStatus());
-        r.setCreatedAt(report.getCreatedAt() == null ? null : report.getCreatedAt().toString());
-        r.setUpdatedAt(report.getUpdatedAt() == null ? null : report.getUpdatedAt().toString());
+        r.setCreatedAt(report.getCreatedAt());
+        r.setUpdatedAt(report.getUpdatedAt());
         return r;
     }
 
@@ -445,10 +444,6 @@ public class PatientService {
         return r;
     }
 
-    /**
-     * Doctor display name. Adjust if your Doctor entity uses firstName/lastName
-     * instead of a single name field.
-     */
     private String doctorDisplayName(Doctor d) {
         return d.getName();
     }

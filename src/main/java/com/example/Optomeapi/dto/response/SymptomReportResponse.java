@@ -9,9 +9,9 @@ public class SymptomReportResponse {
     private Long patientId;
     private List<SymptomResponse> symptoms;
     private List<SignResponse> signs;
-    private String onsetDate;
+    private java.time.LocalDate onsetDate;
     private String description;
     private String status;
-    private String createdAt;
-    private String updatedAt;
+    private java.time.LocalDateTime createdAt;
+    private java.time.LocalDateTime updatedAt;
 }

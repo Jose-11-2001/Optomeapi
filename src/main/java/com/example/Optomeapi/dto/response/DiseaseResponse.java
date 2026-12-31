@@ -10,7 +10,7 @@ public class DiseaseResponse {
     private String description;
     private List<String> symptoms;
     private List<String> signs;
-    private String severity;
+    private com.example.Optomeapi.enums.Severity severity;
     private String treatment;
     private List<String> riskFactors;
 }
