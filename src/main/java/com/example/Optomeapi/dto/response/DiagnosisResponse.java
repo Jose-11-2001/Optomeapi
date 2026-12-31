@@ -1,16 +1,9 @@
 package com.example.Optomeapi.dto.response;
 
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-
+import lombok.Data;
 import java.util.List;
 
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
+@Data
 public class DiagnosisResponse {
     private Long patientId;
     private List<DiseaseResponse> possibleDiseases;
