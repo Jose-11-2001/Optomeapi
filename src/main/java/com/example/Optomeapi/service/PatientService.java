@@ -150,9 +150,8 @@ public class PatientService {
         Appointment appt = new Appointment();
         appt.setPatient(patient);
         appt.setDoctor(doctor);
-        // BookAppointmentRequest.date/time are String (HH:mm:ss / YYYY-MM-DD)
-        appt.setDate(LocalDate.parse(request.getDate()));
-        appt.setTime(LocalTime.parse(request.getTime()));
+        appt.setDate(request.getDate()); // was LocalDate.parse(request.getDate())
+        appt.setTime(request.getTime()); // was LocalTime.parse(request.getTime())
         appt.setReason(request.getReason());
         appt.setNotes(request.getNotes());
         appt.setStatus(AppointmentStatus.SCHEDULED);
