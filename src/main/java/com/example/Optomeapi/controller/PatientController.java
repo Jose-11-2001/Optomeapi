@@ -60,9 +60,13 @@ public class PatientController {
                 patientService.bookAppointment(currentPatientId(auth), request));
     }
 
+    // FIX: was returning ResponseEntity<String> with a placeholder message.
     @GetMapping("/appointments/{id}")
-    public ResponseEntity<String> getAppointmentDetails(@PathVariable Long id) {
-        return ResponseEntity.ok("Appointment details for ID: " + id);
+    public ResponseEntity<AppointmentResponse> getAppointmentDetails(
+            Authentication auth,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(
+                patientService.getAppointment(currentPatientId(auth), id));
     }
 
     @PutMapping("/appointments/{id}/cancel")
@@ -77,9 +81,13 @@ public class PatientController {
         return ResponseEntity.ok(patientService.getPrescriptions(currentPatientId(auth)));
     }
 
+    // FIX: was returning ResponseEntity<String>.
     @GetMapping("/prescriptions/{id}")
-    public ResponseEntity<String> getPrescriptionDetails(@PathVariable Long id) {
-        return ResponseEntity.ok("Prescription details for ID: " + id);
+    public ResponseEntity<PrescriptionResponse> getPrescriptionDetails(
+            Authentication auth,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(
+                patientService.getPrescription(currentPatientId(auth), id));
     }
 
     // ---------- diseases ----------
@@ -88,9 +96,10 @@ public class PatientController {
         return ResponseEntity.ok(patientService.getDiseases());
     }
 
+    // FIX: was returning ResponseEntity<String>.
     @GetMapping("/diseases/{id}")
-    public ResponseEntity<String> getDiseaseDetails(@PathVariable Long id) {
-        return ResponseEntity.ok("Disease details for ID: " + id);
+    public ResponseEntity<DiseaseResponse> getDiseaseDetails(@PathVariable Long id) {
+        return ResponseEntity.ok(patientService.getDisease(id));
     }
 
     // ---------- diagnose ----------
@@ -111,9 +120,13 @@ public class PatientController {
         return ResponseEntity.ok(patientService.createSymptomReport(request));
     }
 
+    // FIX: was returning ResponseEntity<String>.
     @GetMapping("/symptom-reports/{id}")
-    public ResponseEntity<String> getSymptomReportDetails(@PathVariable Long id) {
-        return ResponseEntity.ok("Symptom report details for ID: " + id);
+    public ResponseEntity<SymptomReportResponse> getSymptomReportDetails(
+            Authentication auth,
+            @PathVariable Long id) {
+        return ResponseEntity.ok(
+                patientService.getSymptomReport(currentPatientId(auth), id));
     }
 
     @PutMapping("/symptom-reports/{id}")
