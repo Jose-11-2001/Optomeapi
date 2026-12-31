@@ -1,6 +1,5 @@
 package com.example.Optomeapi.entity;
 
-import com.example.Optomeapi.enums.Severity;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -8,6 +7,7 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,14 +26,27 @@ public class SymptomReport {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "patient_id", nullable = false)
     private Patient patient;
-    private List<String> symptoms = new ArrayList<>();
 
-    @Enumerated(EnumType.STRING)
-    private Severity severity;
+    // CHANGED: was List<String>. Swagger/frontend expect SymptomResponse[]
+    // with full objects (id/name/description/type/commonCauses).
+    @ManyToMany
+    @JoinTable(name = "symptom_report_symptoms", joinColumns = @JoinColumn(name = "report_id"), inverseJoinColumns = @JoinColumn(name = "symptom_id"))
+    private List<Symptom> symptoms = new ArrayList<>();
 
-    private String duration;
+    // ADDED: Swagger/frontend SymptomReportResponse has signs[].
+    @ManyToMany
+    @JoinTable(name = "symptom_report_signs", joinColumns = @JoinColumn(name = "report_id"), inverseJoinColumns = @JoinColumn(name = "sign_id"))
+    private List<Sign> signs = new ArrayList<>();
+
+    // ADDED: frontend has onsetDate (ISO date string).
+    private LocalDate onsetDate;
+
+    // ADDED: frontend has description.
+    @Column(length = 2000)
+    private String description;
+
+    // KEPT: your entity had these; harmless extras not in the frontend type.
     private String status;
-    private String notes;
 
     @CreatedDate
     @Column(updatable = false)
@@ -42,27 +55,6 @@ public class SymptomReport {
     @LastModifiedDate
     private LocalDateTime updatedAt;
 
-    public SymptomReport() {}
-
-    // Getters
-    public Long getId() { return id; }
-    public Patient getPatient() { return patient; }
-    public List<String> getSymptoms() { return symptoms; }
-    public Severity getSeverity() { return severity; }
-    public String getDuration() { return duration; }
-    public String getStatus() { return status; }
-    public String getNotes() { return notes; }
-    public LocalDateTime getCreatedAt() { return createdAt; }
-    public LocalDateTime getUpdatedAt() { return updatedAt; }
-
-    // Setters
-    public void setId(Long id) { this.id = id; }
-    public void setPatient(Patient patient) { this.patient = patient; }
-    public void setSymptoms(List<String> symptoms) { this.symptoms = symptoms; }
-    public void setSeverity(Severity severity) { this.severity = severity; }
-    public void setDuration(String duration) { this.duration = duration; }
-    public void setStatus(String status) { this.status = status; }
-    public void setNotes(String notes) { this.notes = notes; }
-    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
-    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+    public SymptomReport() {
+    }
 }
