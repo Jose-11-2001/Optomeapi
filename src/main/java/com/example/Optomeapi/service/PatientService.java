@@ -16,11 +16,13 @@ import com.example.Optomeapi.dto.response.SymptomReportResponse;
 import com.example.Optomeapi.dto.response.SymptomResponse;
 import com.example.Optomeapi.entity.Appointment;
 import com.example.Optomeapi.entity.Disease;
+import com.example.Optomeapi.entity.Medication;
 import com.example.Optomeapi.entity.Patient;
 import com.example.Optomeapi.entity.Prescription;
 import com.example.Optomeapi.entity.Sign;
 import com.example.Optomeapi.entity.Symptom;
 import com.example.Optomeapi.entity.SymptomReport;
+import com.example.Optomeapi.enums.AppointmentStatus;
 import com.example.Optomeapi.repository.AppointmentRepository;
 import com.example.Optomeapi.repository.DiseaseRepository;
 import com.example.Optomeapi.repository.PatientRepository;
@@ -31,9 +33,6 @@ import com.example.Optomeapi.repository.SymptomRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -141,13 +140,12 @@ public class PatientService {
 
         Appointment appt = new Appointment();
         appt.setPatient(patient);
-        appt.setDoctorId(request.getDoctorId());
-        appt.setDate(LocalDate.parse(request.getDate()));
-        appt.setTime(LocalTime.parse(request.getTime()));
+        // NOTE: Appointment entity has no doctorId/doctorName — see notes below.
+        appt.setDate(request.getDate()); // date is String on the entity
+        appt.setTime(request.getTime()); // time is String on the entity
         appt.setReason(request.getReason());
         appt.setNotes(request.getNotes());
-        appt.setStatus("SCHEDULED");
-        appt.setCreatedAt(LocalDateTime.now());
+        appt.setStatus(AppointmentStatus.SCHEDULED); // enum on the entity
 
         return mapAppointment(appointmentRepository.save(appt));
     }
@@ -156,7 +154,7 @@ public class PatientService {
     public void cancelAppointment(Long appointmentId) {
         Appointment appt = appointmentRepository.findById(appointmentId)
                 .orElseThrow(() -> new RuntimeException("Appointment not found: " + appointmentId));
-        appt.setStatus("CANCELLED");
+        appt.setStatus(AppointmentStatus.CANCELLED);
         appointmentRepository.save(appt);
     }
 
@@ -188,10 +186,6 @@ public class PatientService {
                 .orElseThrow(() -> new RuntimeException("Disease not found: " + id)));
     }
 
-    /**
-     * Rule-based diagnosis: score each disease by how many of the requested
-     * symptoms/signs it matches, return the best matches.
-     */
     public DiagnosisResponse runDiagnose(DiagnoseRequest request) {
         List<Symptom> symptoms = request.getSymptomIds() == null
                 ? Collections.emptyList()
@@ -203,13 +197,12 @@ public class PatientService {
         List<String> symptomNames = symptoms.stream().map(Symptom::getName).collect(Collectors.toList());
         List<String> signNames = signs.stream().map(Sign::getName).collect(Collectors.toList());
 
-        List<Disease> all = diseaseRepository.findAll();
-
-        List<Disease> scored = new ArrayList<>(all);
-        scored.sort((a, b) -> Integer.compare(scoreDisease(b, symptomNames, signNames),
+        List<Disease> all = new ArrayList<>(diseaseRepository.findAll());
+        all.sort((a, b) -> Integer.compare(
+                scoreDisease(b, symptomNames, signNames),
                 scoreDisease(a, symptomNames, signNames)));
 
-        List<DiseaseResponse> top = scored.stream()
+        List<DiseaseResponse> top = all.stream()
                 .filter(d -> scoreDisease(d, symptomNames, signNames) > 0)
                 .limit(3)
                 .map(this::mapDisease)
@@ -223,7 +216,7 @@ public class PatientService {
         resp.setRecommendation(top.isEmpty()
                 ? "No matching disease found. Please consult a doctor."
                 : "Based on your symptoms/signs, the listed conditions are most likely. Please consult a doctor for confirmation.");
-        resp.setSeverity(top.isEmpty() ? "UNKNOWN" : String.valueOf(top.get(0).getSeverity()));
+        resp.setSeverity(top.isEmpty() ? "UNKNOWN" : top.get(0).getSeverity().name());
         return resp;
     }
 
@@ -266,19 +259,12 @@ public class PatientService {
 
         SymptomReport report = new SymptomReport();
         report.setPatient(patient);
+        // NOTE: SymptomReport.symptoms is List<String> on the entity (see notes).
         report.setSymptoms(request.getSymptomIds() == null
                 ? new ArrayList<>()
-                : symptomRepository.findAllById(request.getSymptomIds()));
-        report.setSigns(request.getSignIds() == null
-                ? new ArrayList<>()
-                : signRepository.findAllById(request.getSignIds()));
-        report.setOnsetDate(request.getOnsetDate() == null
-                ? null
-                : LocalDate.parse(request.getOnsetDate()));
-        report.setDescription(request.getDescription());
-        report.setStatus("SUBMITTED");
-        report.setCreatedAt(LocalDateTime.now());
-        report.setUpdatedAt(LocalDateTime.now());
+                : symptomRepository.findAllById(request.getSymptomIds()).stream()
+                        .map(Symptom::getName)
+                        .collect(Collectors.toList()));
 
         return mapSymptomReport(symptomReportRepository.save(report));
     }
@@ -289,22 +275,10 @@ public class PatientService {
                 .orElseThrow(() -> new RuntimeException("Symptom report not found: " + reportId));
 
         if (request.getSymptomIds() != null) {
-            report.setSymptoms(symptomRepository.findAllById(request.getSymptomIds()));
+            report.setSymptoms(symptomRepository.findAllById(request.getSymptomIds()).stream()
+                    .map(Symptom::getName)
+                    .collect(Collectors.toList()));
         }
-        if (request.getSignIds() != null) {
-            report.setSigns(signRepository.findAllById(request.getSignIds()));
-        }
-        if (request.getOnsetDate() != null) {
-            report.setOnsetDate(LocalDate.parse(request.getOnsetDate()));
-        }
-        if (request.getDescription() != null) {
-            report.setDescription(request.getDescription());
-        }
-        if (request.getStatus() != null) {
-            report.setStatus(request.getStatus());
-        }
-        report.setUpdatedAt(LocalDateTime.now());
-
         return mapSymptomReport(symptomReportRepository.save(report));
     }
 
@@ -351,24 +325,21 @@ public class PatientService {
             r.setPatientId(a.getPatient().getId());
             r.setPatientName(a.getPatient().getFirstName() + " " + a.getPatient().getLastName());
         }
-        r.setDoctorId(a.getDoctorId());
-        // Doctor name: adapt if you have a Doctor entity/repository.
-        r.setDoctorName(a.getDoctorName());
-        r.setDate(a.getDate() == null ? null : a.getDate().toString());
-        r.setTime(a.getTime() == null ? null : a.getTime().toString());
-        r.setStatus(a.getStatus());
+        // NOTE: Appointment entity has no doctorId/doctorName — removed those calls.
+        r.setDate(a.getDate()); // String
+        r.setTime(a.getTime()); // String
+        r.setStatus(a.getStatus() == null ? null : a.getStatus().name());
         r.setReason(a.getReason());
         r.setNotes(a.getNotes());
-        r.setCreatedAt(a.getCreatedAt() == null ? null : a.getCreatedAt().toString());
+        r.setCreatedAt(a.getCreatedAt());
         return r;
     }
 
     private PrescriptionResponse mapPrescription(Prescription p) {
         PrescriptionResponse r = new PrescriptionResponse();
         r.setId(p.getId());
-        r.setDoctorId(p.getDoctorId());
-        r.setDoctorName(p.getDoctorName());
-        r.setDate(p.getDate() == null ? null : p.getDate().toString());
+        // NOTE: Prescription entity has no doctorId/doctorName — removed those calls.
+        r.setDate(p.getDate()); // String
         r.setMedications(p.getMedications() == null
                 ? Collections.emptyList()
                 : p.getMedications().stream().map(m -> {
@@ -408,37 +379,17 @@ public class PatientService {
         SymptomReportResponse r = new SymptomReportResponse();
         r.setId(report.getId());
         r.setPatientId(report.getPatient() == null ? null : report.getPatient().getId());
+        // SymptomReport.symptoms is List<String> on the entity.
         r.setSymptoms(report.getSymptoms() == null
                 ? Collections.emptyList()
-                : report.getSymptoms().stream().map(this::mapSymptom).collect(Collectors.toList()));
-        r.setSigns(report.getSigns() == null
-                ? Collections.emptyList()
-                : report.getSigns().stream().map(this::mapSign).collect(Collectors.toList()));
-        r.setOnsetDate(report.getOnsetDate() == null ? null : report.getOnsetDate().toString());
-        r.setDescription(report.getDescription());
+                : report.getSymptoms());
+        // Entity has no signs / onsetDate / description — DTO keeps them empty/null.
+        r.setSigns(Collections.emptyList());
+        r.setOnsetDate(null);
+        r.setDescription(null);
         r.setStatus(report.getStatus());
-        r.setCreatedAt(report.getCreatedAt() == null ? null : report.getCreatedAt().toString());
-        r.setUpdatedAt(report.getUpdatedAt() == null ? null : report.getUpdatedAt().toString());
-        return r;
-    }
-
-    private SymptomResponse mapSymptom(Symptom s) {
-        SymptomResponse r = new SymptomResponse();
-        r.setId(s.getId());
-        r.setName(s.getName());
-        r.setDescription(s.getDescription());
-        r.setType(s.getType());
-        r.setCommonCauses(s.getCommonCauses());
-        return r;
-    }
-
-    private SignResponse mapSign(Sign s) {
-        SignResponse r = new SignResponse();
-        r.setId(s.getId());
-        r.setName(s.getName());
-        r.setDescription(s.getDescription());
-        r.setCategory(s.getCategory());
-        r.setSeverityIndicator(s.getSeverityIndicator());
+        r.setCreatedAt(report.getCreatedAt());
+        r.setUpdatedAt(report.getUpdatedAt());
         return r;
     }
 }
